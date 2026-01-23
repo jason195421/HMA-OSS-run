@@ -86,4 +86,16 @@ jobs:
         with:
           name: mappings
           path: "app/build/outputs/mapping/release"
+          
 
+      - name: Upload to GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          name: oss-${{ steps.buildAll.outputs.ossNum }}
+          body: ${{ github.event.head_commit.message }}
+          files: |
+            ${{ steps.buildAll.outputs.releaseFile }}
+            ${{ steps.buildAll.outputs.debugFile }}
+            app/src/main/assets/translators.json
+          tag_name: oss-${{ steps.buildAll.outputs.ossNum }}
