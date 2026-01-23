@@ -18,13 +18,12 @@ import icu.nullptr.hidemyapplist.xposed.XposedConstants.PACKAGE_MANAGER_SERVICE_
 import icu.nullptr.hidemyapplist.xposed.logD
 import icu.nullptr.hidemyapplist.xposed.logE
 import icu.nullptr.hidemyapplist.xposed.logI
+import icu.nullptr.hidemyapplist.xposed.logV
 
 @RequiresApi(Build.VERSION_CODES.R)
 class PmsHookTarget30(service: HMAService) : PmsHookTargetBase(service) {
 
-    companion object {
-        private const val TAG = "PmsHookTarget30"
-    }
+    override val TAG = "PmsHookTarget30"
 
     override val fakeSystemPackageInstallSourceInfo: Any by lazy {
         findConstructor(
@@ -60,14 +59,19 @@ class PmsHookTarget30(service: HMAService) : PmsHookTargetBase(service) {
         }?.hookBefore { param ->
             val targetApp = param.args[0] as String
             val callingUid = Binder.getCallingUid()
+            if (service.shouldHideFromUid(callingUid, targetApp) == true) {
+                param.result = null
+                service.increasePMFilterCount(callingUid)
+                logD(TAG, "@getPackageSetting - PkgMgr cache: insecure query from $callingUid to $targetApp")
+                return@hookBefore
+            }
             val callingApps = Utils4Xposed.getCallingApps(service, callingUid)
-            for (caller in callingApps) {
-                if (service.shouldHide(caller, targetApp)) {
-                    logD(TAG, "@getPackageSetting - PkgMgr: insecure query from $caller to $targetApp")
-                    param.result = null
-                    service.filterCount++
-                    return@hookBefore
-                }
+            val caller = callingApps.firstOrNull { service.shouldHide(it, targetApp) }
+            if (caller != null) {
+                logD(TAG, "@getPackageSetting - PkgMgr: insecure query from $caller to $targetApp")
+                param.result = null
+                service.putShouldHideUidCache(callingUid, caller, targetApp)
+                service.increasePMFilterCount(caller)
             }
         }?.let {
             hooks += it
@@ -79,23 +83,74 @@ class PmsHookTarget30(service: HMAService) : PmsHookTargetBase(service) {
             runCatching {
                 val callingUid = param.args[0] as Int
                 if (callingUid == Constants.UID_SYSTEM) return@hookBefore
+                val targetApp = Utils4Xposed.getPackageNameFromPackageSettings(param.args[2])
+                if (service.shouldHideFromUid(callingUid, targetApp) == true) {
+                    param.result = true
+                    service.increasePMFilterCount(callingUid)
+                    logD(TAG, "@shouldFilterApplication caller cache: $callingUid, target: $targetApp")
+                    return@hookBefore
+                }
                 val callingApps = Utils.binderLocalScope {
                     service.pms.getPackagesForUid(callingUid)
                 } ?: return@hookBefore
-                val targetApp = Utils4Xposed.getPackageNameFromPackageSettings(param.args[2])
-                for (caller in callingApps) {
-                    if (service.shouldHide(caller, targetApp)) {
-                        param.result = true
-                        service.filterCount++
-                        val last = lastFilteredApp.getAndSet(caller)
-                        if (last != caller) logI(TAG, "@shouldFilterApplication: query from $caller")
-                        logD(TAG, "@shouldFilterApplication caller: $callingUid $caller, target: $targetApp")
-                        return@hookBefore
-                    }
+                val caller = callingApps.firstOrNull { service.shouldHide(it, targetApp) }
+                if (caller != null) {
+                    param.result = true
+                    service.putShouldHideUidCache(callingUid, caller, targetApp!!)
+                    service.increasePMFilterCount(caller)
+                    val last = lastFilteredApp.getAndSet(caller)
+                    if (last != caller) logI(TAG, "@shouldFilterApplication: query from $caller")
+                    logD(TAG, "@shouldFilterApplication caller: $callingUid $caller, target: $targetApp")
                 }
             }.onFailure {
                 logE(TAG, "Fatal error occurred, disable hooks", it)
                 unload()
+            }
+        }
+
+        hooks += findMethod(PACKAGE_MANAGER_SERVICE_CLASS) {
+            name == "getPackageInfoInternal"
+        }.hookBefore { param ->
+            val targetApp = param.args.first() as String? ?: return@hookBefore
+            val callingUid = param.args[3] as Int
+            if (callingUid == Constants.UID_SYSTEM) return@hookBefore
+            logV(TAG, "@${param.method.name} incoming query: $callingUid => $targetApp")
+            if (service.shouldHideFromUid(callingUid, targetApp) == true) {
+                param.result = null
+                service.increasePMFilterCount(callingUid)
+                logD(TAG, "@${param.method.name} caller cache: $callingUid, target: $targetApp")
+                return@hookBefore
+            }
+            val callingApps = Utils4Xposed.getCallingApps(service, callingUid)
+            val caller = callingApps.firstOrNull { service.shouldHide(it, targetApp) }
+            if (caller != null) {
+                logD(TAG, "@${param.method.name} caller: $callingUid $caller, target: $targetApp")
+                param.result = null
+                service.putShouldHideUidCache(callingUid, caller, targetApp)
+                service.increasePMFilterCount(caller)
+            }
+        }
+
+        hooks += findMethod(PACKAGE_MANAGER_SERVICE_CLASS) {
+            name == "getApplicationInfoInternal"
+        }.hookBefore { param ->
+            val targetApp = param.args.first() as String? ?: return@hookBefore
+            val callingUid = param.args[2] as Int
+            if (callingUid == Constants.UID_SYSTEM) return@hookBefore
+            logV(TAG, "@${param.method.name} incoming query: $callingUid => $targetApp")
+            if (service.shouldHideFromUid(callingUid, targetApp) == true) {
+                param.result = null
+                service.increasePMFilterCount(callingUid)
+                logD(TAG, "@${param.method.name} caller cache: $callingUid, target: $targetApp")
+                return@hookBefore
+            }
+            val callingApps = Utils4Xposed.getCallingApps(service, callingUid)
+            val caller = callingApps.firstOrNull { service.shouldHide(it, targetApp) }
+            if (caller != null) {
+                logD(TAG, "@${param.method.name} caller: $callingUid $caller, target: $targetApp")
+                param.result = null
+                service.putShouldHideUidCache(callingUid, caller, targetApp)
+                service.increasePMFilterCount(caller)
             }
         }
 
