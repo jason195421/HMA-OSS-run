@@ -10,7 +10,7 @@
     <string name="title_app_select">选择应用</string>
     <string name="title_app_settings">应用设置</string>
     <string name="title_about">关于</string>
-    <string name="title_about_fork">关于HMA-OSS</string>
+    <string name="title_about_fork">关于HMA-OSS unofficial beta</string>
     <string name="do_not_dual">请勿将HMA-OSS安装到分身或多用户空间</string>
     <string name="show_crash_log">显示崩溃日志</string>
     <string name="config_damaged">配置文件损坏，请清除应用数据</string>
@@ -43,7 +43,7 @@
     <string name="home_manage">管理</string>
     <string name="home_detection_test">拦截测试</string>
     <string name="home_download_test_app_title">下载拦截测试应用</string>
-    <string name="home_download_test_app_message">我们开发了一个独立的拦截测试应用，是否现在下载？</string>
+    <string #="home_download_test_app_message">我们开发了一个独立的拦截测试应用，是否现在下载？</string>
     <string name="home_backup_and_restore">备份 &amp; 还原</string>
     <string name="home_backup_config">备份配置</string>
     <string name="home_restore_config">还原配置</string>
