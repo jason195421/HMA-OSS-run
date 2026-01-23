@@ -57,15 +57,33 @@ jobs:
             keytool -genkey -v -keystore ~/.config/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build debug
-        id: buildDebug
+      - name: Build all
+        id: buildAll
         run: |
-          ./gradlew assembleDebug
+          ./gradlew assemble
+          echo "releaseName=$(ls app/build/outputs/apk/release/*.apk | awk -F '(/|.apk)' '{print $6}')" >> $GITHUB_OUTPUT
           echo "debugName=$(ls app/build/outputs/apk/debug/*.apk | awk -F '(/|.apk)' '{print $6}')" >> $GITHUB_OUTPUT
+          echo "releaseFile=$(ls app/build/outputs/apk/release/*.apk)" >> $GITHUB_OUTPUT
+          echo "debugFile=$(ls app/build/outputs/apk/debug/*.apk)" >> $GITHUB_OUTPUT
+          echo "ossNum=$(ls app/build/outputs/apk/debug/*.apk | awk -F '(/|.apk)' '{print $6}' | cut -f4 -d'-')" >> $GITHUB_OUTPUT
+
+      - name: Upload release
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.buildAll.outputs.releaseName }}
+          path: "app/build/outputs/apk/release/*.apk"
 
       - name: Upload debug
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.buildDebug.outputs.debugName }}
+          name: ${{ steps.buildAll.outputs.debugName }}
           path: "app/build/outputs/apk/debug/*.apk"
+
+      - name: Upload mappings
+        uses: actions/upload-artifact@v4
+        with:
+          name: mappings
+          path: "app/build/outputs/mapping/release"
+
