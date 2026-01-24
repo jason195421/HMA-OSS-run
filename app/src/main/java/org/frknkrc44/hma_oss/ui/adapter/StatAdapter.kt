@@ -1,6 +1,5 @@
 package org.frknkrc44.hma_oss.ui.adapter
 
-import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -10,22 +9,50 @@ import org.frknkrc44.hma_oss.databinding.StatItemViewBinding
 
 class StatAdapter() : RecyclerView.Adapter<StatAdapter.ViewHolder>() {
 
-    class StatItem(
+    data class StatItem(
         val packageName: String,
         val filterCount: FilterHolder.FilterCount,
-    )
+        val refreshing: Boolean,
+    ) {
+        val totalCount get() = filterCount.totalCount
+    }
 
-    var logs = listOf<StatItem>()
-        @SuppressLint("NotifyDataSetChanged")
-        set(value) {
-            field = value
-            notifyDataSetChanged()
+    private val logs = mutableListOf<StatItem>()
+
+    internal fun addOrUpdateEntry(packageName: String, filterCount: FilterHolder.FilterCount) {
+        val position = logs.indexOfFirst { it.packageName == packageName }
+        if (position < 0) {
+            logs.add(StatItem(packageName, filterCount, PackageHelper.refreshing))
+            notifyItemInserted(logs.size - 1)
+        } else {
+            val item = logs[position]
+            if (item.totalCount == filterCount.totalCount && !item.refreshing) return
+
+            logs[position] = StatItem(packageName, filterCount, PackageHelper.refreshing)
+
+            val resort = logs.sortedWith { it1, it2 -> if (it1.totalCount > it2.totalCount) -1 else 0 }
+            val newIndex = resort.indexOfFirst { it.packageName == packageName }
+
+            logs.clear()
+            logs.addAll(resort)
+
+            notifyItemChanged(position)
+
+            if (newIndex != position) {
+                notifyItemChanged(newIndex)
+            }
         }
+    }
 
-    class ViewHolder(private val binding: StatItemViewBinding) : RecyclerView.ViewHolder(binding.root) {
+    inner class ViewHolder(private val binding: StatItemViewBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(logItem: StatItem) {
-            binding.icon.setImageDrawable(PackageHelper.loadAppIcon(logItem.packageName))
-            binding.tag.text = PackageHelper.loadAppLabel(logItem.packageName)
+            if (logItem.refreshing) {
+                binding.tag.text = logItem.packageName
+            } else {
+                binding.icon.setImageDrawable(PackageHelper.loadAppIcon(logItem.packageName))
+                binding.tag.text = PackageHelper.loadAppLabel(logItem.packageName)
+            }
+
             binding.countPkgMgr.text = logItem.filterCount.packageManagerCount.toString()
             binding.countActLaunch.text = logItem.filterCount.activityLaunchCount.toString()
             binding.countSettings.text = logItem.filterCount.settingsCount.toString()
